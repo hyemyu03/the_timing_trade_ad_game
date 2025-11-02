@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>타이밍 주식게임 · The Timing Trade (모바일 대응판)</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F7FAFF; --card:#FFFFFF; --ink:#222630; --muted:#6F7785; --line:#E8EEF6;
+  --blue:#8EBBFF; --blue-h:#7EADFF; --red:#FF9C9C; --red-h:#FF8C8C;
+  --shadow:0 8px 28px rgba(25,35,55,.06); --radius:20px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Noto Sans KR",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple SD Gothic Neo","맑은 고딕","Malgun Gothic",sans-serif;
+  display:flex; align-items:center; justify-content:center;
+  padding:clamp(12px, 2.5vw, 24px);
+}
+.wrap{ width:min(560px, 96vw); }
+
+.pills{ display:flex; gap:12px; margin:0 0 12px; }
+.pill{
+  flex:1; background:#EFF4FA; border-radius:999px; padding:10px 14px;
+  display:flex; justify-content:space-between; align-items:center;
+}
+.pill small{ color:var(--muted); font-weight:600; }
+.pill b{ font-weight:900; }
+
+.rate.pos{ color:#2BAE66; } .rate.neg{ color:#D93E3E; }
+
+.card{
+  background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden;
+  transition:box-shadow .25s ease, outline-color .25s ease; outline:2px solid transparent;
+}
+.card.glow-blue{ box-shadow:0 0 0 3px rgba(142,187,255,.45), var(--shadow); outline-color:rgba(142,187,255,.35) }
+.card.glow-red{  box-shadow:0 0 0 3px rgba(255,156,156,.45), var(--shadow); outline-color:rgba(255,156,156,.35) }
+
+header{ padding:14px 16px 0; text-align:center; }
+.title{ font-weight:900; letter-spacing:-.2px; font-size:clamp(22px, 4vw, 26px); margin:0; }
+.subtitle{ margin-top:2px; font-size:12px; color:#8b91a1; font-weight:800; }
+
+.board{ padding:10px 14px 0; position:relative; }
+.chart{ border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff; position:relative; }
+canvas{ display:block; width:100%; height: clamp(230px, 42vh, 340px); }
+
+/* live PnL overlay */
+.livepnl{
+  position:absolute; top:10px; right:10px; z-index:2;
+  background:rgba(255,255,255,.86);
+  border:1px solid var(--line); border-radius:12px; padding:8px 10px;
+  font-weight:900; font-size:14px; min-width:120px; text-align:right;
+  box-shadow:0 6px 16px rgba(16,24,40,.06);
+  opacity:0; transform:translateY(-6px); transition:.35s ease;
+  pointer-events:none;
+}
+.livepnl.show{ opacity:1; transform:translateY(0); }
+.livepnl.pos{ color:#1E7A45; } .livepnl.neg{ color:#C62828; }
+.livepnl small{ display:block; color:#8b91a1; font-weight:800; margin-bottom:2px; }
+
+.minmax{
+  position:absolute; left:10px; top:10px; right:10px;
+  display:flex; justify-content:space-between; pointer-events:none;
+  font-weight:800; color:#2E2E3A; font-size:12.5px;
+}
+.minmax span{ background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:999px; padding:5px 8px; }
+
+/* overlays */
+.start,.countdown,.gameover{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  padding:14px;
+}
+.panel{
+  background:rgba(255,255,255,.94);
+  backdrop-filter: saturate(1.1) blur(4px);
+  border:1px solid var(--line);
+  border-radius:16px;
+  box-shadow:0 10px 24px rgba(15,23,42,.06);
+  padding:18px; text-align:center;
+  width:min(460px, 94%);
+}
+.start h3{ margin:0 0 6px; font-size:18px; font-weight:900; }
+.start p{ margin:0; color:var(--muted); font-weight:700; font-size:13px; }
+.start .lead{ margin:6px 0 6px; font-size:14.5px; font-weight:900; color:#1f2937 }
+.start .sub{ margin:0 0 12px }
+.start button{
+  border:0; border-radius:14px; padding:12px 16px; font-weight:900; font-size:17px;
+  color:var(--ink); background:var(--blue); cursor:pointer; transition:transform .05s ease;
+  box-shadow:0 2px 0 rgba(30,41,59,.12);
+}
+.start button:active{ transform:translateY(1px); }
+
+.countdown{ display:none; }
+.countnum{
+  font-weight:900; font-size:56px; line-height:1; color:#2E2E3A;
+  background:rgba(255,255,255,.95); border:1px solid var(--line);
+  border-radius:18px; padding:14px 24px; box-shadow:0 10px 24px rgba(15,23,42,.06);
+  animation:pop 700ms ease forwards;
+}
+@keyframes pop{ 0%{transform:scale(.9);opacity:.8} 60%{transform:scale(1.04);opacity:1} 100%{transform:scale(1);opacity:1} }
+
+.controls{
+  padding:14px; display:grid; grid-template-columns:1fr; gap:10px; border-top:1px solid var(--line);
+}
+.row{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+button.action{
+  border:0; border-radius:16px; padding:14px; font-weight:900; font-size:18px;
+  color:var(--ink); cursor:pointer; transition:transform .05s ease, filter .15s ease;
+  box-shadow:0 3px 0 rgba(30,41,59,.12);
+}
+button.action:active{ transform:translateY(1px); filter:brightness(0.98); }
+#buyBtn{ background:var(--blue); }
+#sellBtn{ background:var(--red); }
+button:disabled{ opacity:.55; cursor:not-allowed; }
+
+.status{
+  padding:10px 14px 12px; border-top:1px solid var(--line);
+  display:flex; justify-content:space-between; align-items:center;
+  color:var(--muted); font-weight:700; font-size:13.5px;
+}
+.msg{ padding:0 14px 12px; color:var(--ink); font-weight:800; min-height:20px; font-size:13.5px; }
+
+.timerbar{ height:8px; margin:0 14px 14px; background:#EEF2F7; border-radius:999px; overflow:hidden; }
+.timerbar i{
+  display:block; height:100%; width:100%;
+  background:linear-gradient(90deg,#B8E1FF,#FFE0E0);
+  transform-origin:left center; transform:scaleX(1);
+}
+
+/* Game Over panel: mobile-safe */
+.gameover{ display:none; }
+.gameover .panel{
+  width:min(520px, 96%);
+  max-height:90vh; overflow:auto;
+  display:flex; flex-direction:column; gap:8px;
+}
+.go-title{ font-size:20px; font-weight:900; margin:0 0 4px; }
+.go-profit{ font-size:28px; font-weight:900; margin:6px 0 6px; }
+.go-profit.pos{ color:#1E7A45 } .go-profit.neg{ color:#C62828 }
+.go-asset{ font-size:16px; font-weight:800; margin:2px 0 8px; }
+.go-row{ display:flex; gap:8px; justify-content:center; margin:4px 0; flex-wrap:wrap; }
+.badge{ background:#F2F6FD; border:1px solid #E3ECFA; border-radius:999px; padding:7px 10px; font-weight:800; font-size:13px; }
+.badge.red{ background:#FFECEC; border-color:#FFD2D2 } .badge.green{ background:#EFFFF3; border-color:#CFF5DB }
+.go-actions{
+  position:sticky; bottom:0; background:rgba(255,255,255,.96);
+  padding-top:8px; display:flex; gap:8px; justify-content:center; padding-bottom:4px;
+}
+.btn{ border:0; border-radius:12px; padding:10px 14px; font-weight:900; cursor:pointer; }
+.btn.primary{ background:#2E2E3A; color:#fff } .btn.ghost{ background:#fff; border:1px solid var(--line) }
+
+/* ultra small phones */
+@media (max-width: 380px){
+  .pills{ gap:8px; }
+  .pill{ padding:8px 10px; }
+  .row{ grid-template-columns:1fr; }
+  button.action{ font-size:16px; padding:12px; }
+  .countnum{ font-size:48px; }
+}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="pills">
+      <div class="pill"><small>내 자산</small><b id="moneyTxt">₩1,000,000</b></div>
+      <div class="pill"><small>수익률</small><b id="rateTxt" class="rate pos">+0.0%</b></div>
+    </div>
+
+    <div class="card" id="cardBox">
+      <header>
+        <div class="title">타이밍 주식게임</div>
+        <div class="subtitle">The Timing Trade</div>
+      </header>
+
+      <section class="board">
+        <div class="chart">
+          <div class="livepnl" id="livePnL">
+            <small>실시간 손익</small>
+            <span id="livePnLText">+₩0 (+0.0%)</span>
+          </div>
+          <div class="minmax">
+            <span id="minTxt">최저: -</span>
+            <span id="maxTxt">최고: -</span>
+          </div>
+          <canvas id="chart" aria-label="차트"></canvas>
+
+          <!-- Start overlay -->
+          <div id="startOverlay" class="start">
+            <div class="panel">
+              <h3>샘숭주식 미니게임</h3>
+              <p class="lead">💡 <b>15초 동안 클릭하여 자산을 부풀리자!</b></p>
+              <p class="sub">폭등과 폭락 속에서, 당신의 선택은 <b>수익</b>일까 <b>손실</b>일까?</p>
+              <button id="startBtn">시작하기</button>
+            </div>
+          </div>
+
+          <!-- 3s countdown -->
+          <div id="countOverlay" class="countdown">
+            <div id="countNum" class="countnum">3</div>
+          </div>
+
+          <!-- Game Over overlay -->
+          <div id="gameOver" class="gameover">
+            <div class="panel">
+              <div class="go-title">게임 오버</div>
+              <div id="goProfit" class="go-profit">최종 수익: -</div>
+              <div id="goAsset" class="go-asset">최종 자산: -</div>
+              <div class="go-row">
+                <div class="badge" id="goRate">수익률: -</div>
+              </div>
+              <div class="go-row">
+                <div class="badge green" id="goWin">성공 0회</div>
+                <div class="badge red" id="goLose">실패 0회</div>
+              </div>
+              <div class="go-actions">
+                <button class="btn primary" id="againBtn">다시하기</button>
+                <button class="btn ghost" id="closeBtn">닫기</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="controls">
+        <div class="row">
+          <button id="buyBtn" class="action" disabled>매수하기</button>
+          <button id="sellBtn" class="action" disabled>매각하기</button>
+        </div>
+      </div>
+
+      <div class="status">
+        <div>남은 시간: <b id="timeTxt">15s</b></div>
+        <div id="tradeTxt">대기 중</div>
+      </div>
+
+      <div class="msg" id="msg"></div>
+      <div class="timerbar"><i id="bar"></i></div>
+    </div>
+  </div>
+
+<script>
+const START_MONEY=1_000_000, BASE_PRICE=50000, RANGE=20000;
+let money=START_MONEY, timeLeft=15, playing=false, holding=false, buyPrice=0;
+let chartFrame, lastSwitch=0, currPts=[], nextPts=[], wins=0, losses=0;
+const MORPH_MS=900; // ~0.9s 구간 보간
+const dpr=window.devicePixelRatio||1;
+const canvas=document.getElementById("chart"); const ctx=canvas.getContext("2d");
+const $=s=>document.querySelector(s), fmt=n=>"₩"+n.toLocaleString();
+
+/* ---------- responsive canvas height ---------- */
+function desiredCanvasHeight(){
+  const vh = Math.max(220, Math.min(340, Math.floor(window.innerHeight*0.42)));
+  return vh;
+}
+function resize(){
+  const r=canvas.getBoundingClientRect();
+  const h = desiredCanvasHeight();
+  canvas.style.height = h+"px";
+  canvas.width=Math.floor(r.width*dpr);
+  canvas.height=Math.floor(h*dpr);
+}
+resize(); window.addEventListener("resize", resize);
+
+/* ---------- UI helpers ---------- */
+function setRate(){
+  const r=(money/START_MONEY-1)*100;
+  $("#rateTxt").textContent=(r>=0?"+":"")+r.toFixed(1)+"%";
+  $("#rateTxt").classList.toggle("pos", r>=0);
+  $("#rateTxt").classList.toggle("neg", r<0);
+}
+function setTime(){
+  $("#timeTxt").textContent=timeLeft+"s";
+  $("#bar").style.transform=`scaleX(${timeLeft/15})`;
+}
+
+/* ---------- series generation ---------- */
+function gen(){
+  const amp=0.35, jit=0.018, ph=Math.random()*6;
+  return Array.from({length:60},(_,i)=>Math.max(0.05,Math.min(0.95,
+    0.5 + amp*Math.sin(i*0.25+ph) + (Math.random()*jit-jit/2)
+  )));
+}
+function ease(t){ return t<.5 ? 2*t*t : -1+(4-2*t)*t; }
+function series(){
+  const p=Math.min(1,(performance.now()-lastSwitch)/MORPH_MS), e=ease(p);
+  return currPts.map((v,i)=> v + (nextPts[i]-v)*e);
+}
+
+/* ---------- live PnL overlay ---------- */
+const liveBox = $("#livePnL"), liveTxt = $("#livePnLText");
+let liveTimeout=null;
+function showLivePnL(delta){
+  const rate = (delta/START_MONEY)*100;
+  liveTxt.textContent = `${delta>=0?"+":"-"}${fmt(Math.abs(delta))} (${delta>=0?"+":"-"}${Math.abs(rate).toFixed(1)}%)`;
+  liveBox.classList.remove("pos","neg"); liveBox.classList.add(delta>=0?"pos":"neg");
+  liveBox.classList.add("show");
+  clearTimeout(liveTimeout);
+  liveTimeout = setTimeout(()=> liveBox.classList.remove("show"), 1500);
+}
+
+/* ---------- trading ---------- */
+function buy(){
+  if(!playing||holding) return;
+  const s=series(); const i=Math.floor(Math.random()*s.length);
+  buyPrice = BASE_PRICE + Math.round((s[i]-0.5)*RANGE);
+  holding=true; $("#sellBtn").disabled=false;
+  $("#tradeTxt").textContent="매수됨"; $("#msg").textContent=`${fmt(buyPrice)}에 매수`;
+  flash("glow-blue");
+}
+function sell(){
+  if(!playing||!holding) return;
+  holding=false; $("#sellBtn").disabled=true;
+  const ok=Math.random()<0.35;
+  if(ok){
+    const r=[0.05,0.08,0.10,0.12][Math.floor(Math.random()*4)];
+    const g=Math.floor(buyPrice*r); money+=g; wins++;
+    $("#msg").textContent=`매각 성공! +${fmt(g)} 📈`; $("#tradeTxt").textContent="성공"; flash("glow-blue");
+    showLivePnL(+g);
+  }else{
+    const r=[0.10,0.15,0.20,0.25][Math.floor(Math.random()*4)];
+    const l=Math.floor(buyPrice*r); money=Math.max(0,money-l); losses++;
+    $("#msg").textContent=`매각 실패… -${fmt(l)} 📉`; $("#tradeTxt").textContent="실패"; flash("glow-red");
+    showLivePnL(-l);
+  }
+  $("#moneyTxt").textContent=fmt(money); setRate();
+}
+function flash(cls){
+  const b=$("#cardBox"); b.classList.add(cls); setTimeout(()=>b.classList.remove(cls), 480);
+}
+
+/* ---------- chart ---------- */
+function draw(now){
+  if(!playing) return;
+  const w=canvas.width, h=canvas.height;
+  if(now-lastSwitch>MORPH_MS){ currPts=nextPts; nextPts=gen(); lastSwitch=now; }
+  const s=series();
+
+  // live min/max (labels track current series)
+  let min=Infinity,max=-Infinity,imin=0,imax=0;
+  s.forEach((v,i)=>{ if(v<min){min=v;imin=i} if(v>max){max=v;imax=i} });
+  const minPrice = BASE_PRICE + Math.round((min-0.5)*RANGE);
+  const maxPrice = BASE_PRICE + Math.round((max-0.5)*RANGE);
+  $("#minTxt").textContent = `최저: ${fmt(minPrice)}`;
+  $("#maxTxt").textContent = `최고: ${fmt(maxPrice)}`;
+
+  // draw grid
+  const dprNow = (window.devicePixelRatio||1);
+  if (canvas.width !== Math.floor(canvas.getBoundingClientRect().width*dprNow)) resize();
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle="#F1F5FB"; ctx.lineWidth=1*dprNow;
+  for(let i=1;i<=6;i++){ const y=i/6*h; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+
+  // main line
+  ctx.lineWidth=3*dprNow; ctx.strokeStyle="#F6CF79"; ctx.beginPath();
+  s.forEach((v,i)=>{ const x=i/(s.length-1)*w, y=h - v*h; i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+  ctx.stroke();
+
+  // pastel bars
+  const col=10, cw=w/col;
+  for(let i=0;i<col;i++){
+    const i1=Math.floor(i/col*s.length), i2=Math.min(s.length-1, i1+3);
+    const v1=s[i1], v2=s[i2]; const y1=h-v1*h, y2=h-v2*h;
+    const up = y2<y1;
+    ctx.fillStyle = up ? "rgba(142,187,255,.85)" : "rgba(255,156,156,.85)";
+    ctx.fillRect(i*cw + cw*.22, Math.min(y1,y2), cw*.56, Math.max(6*dprNow, Math.abs(y2-y1)));
+  }
+
+  // markers
+  ctx.fillStyle="#FF9C9C"; ctx.beginPath(); ctx.arc(imin/(s.length-1)*w, h-min*h, 5*dprNow, 0, 6.28); ctx.fill();
+  ctx.fillStyle="#8EBBFF"; ctx.beginPath(); ctx.arc(imax/(s.length-1)*w, h-max*h, 5*dprNow, 0, 6.28); ctx.fill();
+
+  chartFrame = requestAnimationFrame(draw);
+}
+
+/* ---------- start & end flow ---------- */
+const startBtn = $("#startBtn"), startOverlay=$("#startOverlay");
+const countOverlay=$("#countOverlay"), countNum=$("#countNum");
+let timerId=null;
+
+function startCountdownThenGame(){
+  startOverlay.style.display="none";
+  countOverlay.style.display="flex";
+  const seq=["3","2","1","시작!"]; let idx=0;
+  const step=()=>{
+    countNum.textContent=seq[idx];
+    countNum.style.animation="none"; void countNum.offsetWidth; countNum.style.animation=null;
+    if(idx < seq.length-1){ idx++; setTimeout(step,800); }
+    else{ setTimeout(()=>{ countOverlay.style.display="none"; beginGame(); }, 500); }
+  };
+  step();
+}
+function beginGame(){
+  if(playing) return;
+  playing=true; timeLeft=15;
+  $("#buyBtn").disabled=false; $("#sellBtn").disabled=true;
+  $("#tradeTxt").textContent="시작"; $("#msg").textContent="";
+  currPts=gen(); nextPts=gen(); lastSwitch=performance.now();
+  setTime(); setRate(); draw(lastSwitch);
+  timerId=setInterval(()=>{ timeLeft--; setTime(); if(timeLeft<=0){ clearInterval(timerId); endGame(); } }, 1000);
+}
+function showGameOver(){
+  const pnl = money - START_MONEY;
+  const rate = (money/START_MONEY - 1)*100;
+  const pEl = $("#goProfit");
+  pEl.textContent = `최종 수익: ${(pnl>=0?"+":"")}${fmt(Math.abs(pnl))}`;
+  pEl.classList.toggle("pos", pnl>=0); pEl.classList.toggle("neg", pnl<0);
+  $("#goAsset").textContent = `최종 자산: ${fmt(money)}`;
+  $("#goRate").textContent  = `수익률: ${(rate>=0?"+":"")}${rate.toFixed(1)}%`;
+  $("#goWin").textContent   = `성공 ${wins}회`; $("#goLose").textContent = `실패 ${losses}회`;
+  $("#gameOver").style.display="flex";
+}
+function endGame(){
+  playing=false; cancelAnimationFrame(chartFrame);
+  $("#buyBtn").disabled=true; $("#sellBtn").disabled=true;
+  $("#tradeTxt").textContent="종료"; $("#msg").textContent="게임 종료!";
+  showGameOver();
+}
+
+/* ---------- wiring ---------- */
+$("#buyBtn").addEventListener("click", buy);
+$("#sellBtn").addEventListener("click", sell);
+$("#againBtn").addEventListener("click", ()=>location.reload());
+$("#closeBtn").addEventListener("click", ()=>$("#gameOver").style.display="none");
+startBtn.addEventListener("click", startCountdownThenGame);
+
+/* init */
+$("#moneyTxt").textContent = fmt(money); setRate(); setTime();
+</script>
+</body>
+</html>
